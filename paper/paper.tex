@@ -1,0 +1,636 @@
+% Build with tectonic paper/paper.tex  (XeTeX engine; the Lean listing needs a Unicode monospace font)
+\documentclass[11pt]{amsart}
+\usepackage[margin=1in,top=0.84in,bottom=0.84in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[no-math]{fontspec}
+\setmonofont{DejaVu Sans Mono}[Scale=0.80]
+\usepackage{booktabs,array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{fancyvrb}
+\usepackage[hidelinks,pdftitle={Cup stacking on complete binary trees},pdfauthor={Finnegan Norris}]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\numberwithin{equation}{section}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\fl}[1]{\left\lfloor #1\right\rfloor}
+\newcommand{\tw}[1]{\texttt{#1}}
+
+\newcommand{\Zp}{Z^{+}}
+\newcommand{\cl}[1]{\left\lceil #1\right\rceil}
+\title[Cup stacking on complete binary trees]{Cup stacking on complete binary trees}
+\thanks{Draft preprint, not peer reviewed. Lean development, programs and outputs at
+\url{https://github.com/12fn/cup-stacking-binary-trees}.}
+\author{Finnegan Norris}
+\address{Independent researcher}
+\date{December 2026}
+\subjclass[2020]{05C57, 05C05, 68V15}
+\keywords{cup stacking, frog jumping, complete binary tree, formal verification, Lean}
+
+\begin{document}
+\emergencystretch=3em
+\begin{abstract}
+Start with one cup at each vertex of a complete binary tree. A stack of $k$ cups may move as a unit to an
+occupied vertex at distance exactly $k$. Veselovac conjectured that all cups can be brought to any prescribed
+vertex whenever the tree has height at least four. Chihiro-g proved the root case, and FlareZ123/sniper gave
+solutions for every target at heights four and five. We prove the remaining cases, all nonroot targets at
+every height at least six. We send the cups in a subtree to a target outside it by collecting stacks near the
+leaves. Two ways to divide a block of fifteen cups let us adjust the total needed at each level one cup at a
+time. An induction on the distance from the leaves to the target and finite certificates complete the proof.
+The all-target theorem for heights at least four has been checked in Lean~4.
+\end{abstract}
+\maketitle
+
+\section{Introduction}
+\subsection{The problem}
+Let $T_h$ have one root at depth zero, two children at each vertex of depth less than $h$, and leaves at
+depth $h$. The \emph{height} of a vertex of depth $t$ is $h-t$. In cup stacking, also called frog jumping,
+there is initially one cup on every vertex. A legal move transfers the entire stack of $k>0$ cups at a
+vertex to another occupied vertex at graph distance $k$, merging the two stacks. A target is
+\emph{solvable} if some play ends with all $2^{h+1}-1$ cups there. A tree is \emph{stackable} if each target
+is solvable, with a possibly different play for each.
+
+Veselovac~\cite[Conjecture 5.1]{V} states “Every vertex of every $T_h$, $h\ge 4$ is solvable.”
+Fay, Hurlbert and Tennant~\cite[Conjecture 30]{FHT} state “The complete binary tree $T_h$ with depth $h$
+is stackable for all $h\ge 1$.” The latter range includes two exceptions.
+
+\subsection{Prior work (audited 19 December 2026)}
+Veselovac~\cite{V} (2022) reported root strategies through height 20 and failures at heights 2 and 3.
+Chihiro-g on Left to Solve~\cite{C} (28 November 2026) proved in Lean that the root is reachable at every
+height except 2. On 12 December 2026 FlareZ123/sniper~\cite{S} gave eleven Lean witnesses covering all
+depths at heights 4 and 5 and a six-level reduction that leaves a smaller problem open. The contribution
+beyond these results is our proof for nonroot targets at all heights $\ge 6$.
+
+\begin{theorem}\label{thm:main}
+For every $h\ge4$, every vertex of $T_h$ is a solvable target.
+\end{theorem}
+
+\begin{proposition}\label{prop:small}
+The solvable depths at heights $0,1,2,3$ are respectively $\{0\}$, $\{0,1\}$, $\{1\}$ and $\{0,2,3\}$.
+\end{proposition}
+\begin{proof}
+Swapping children along a path carries a vertex to any other of the same depth and preserves all distances.
+For each height start a list with the all-ones vector. For each vector $a$ on the list and each ordered
+pair $u,v$ with $a_v>0$ and $d(u,v)=a_u>0$, replace $a_v$ by $a_v+a_u$ and $a_u$ by zero in a copy.
+Append the copy if unseen. The list contains only reachable vectors and, by induction on the number of
+moves, contains every reachable vector once processed to exhaustion. Each move reduces the support by one.
+The lists have lengths $1,8,401,3\,186\,714$ respectively. Reading off the depths of the singleton
+supports gives the stated sets (\tw{checker.py small}, Section~\ref{sec:comp}).
+\end{proof}
+
+\subsection{Plan of the proof}
+Set aside the branch containing the target. We must send the cups in the other branch and at the
+root to a vertex outside that branch. The distance from its leaves to the target can be twice the
+height of the tree. Splitting the branch into two smaller trees preserves this distance. We exploit this
+freedom to choose the size of the subtree in which to prepare the final stacks. We give a uniform
+construction in Section~\ref{sec:large}, describe the finite checks in Section~\ref{sec:finite} and
+combine them in Section~\ref{sec:finish}. The written proof and the Lean proof use different finite
+tables. Section~\ref{sec:lean} explains the comparison.
+
+\subsection{Methods and tool disclosure}\label{sec:ai}
+The proof in this paper (the reduction to exports, the packing argument and the induction on weight) and
+its Lean~4 formalisation were produced by AI agents (Anthropic's Claude models and OpenAI's GPT models, the latter via Codex)
+working on a problem chosen by the author and under the author's direction. The supporting computations of
+Section~\ref{sec:comp} were written and run by the same agents. The text of this paper was drafted by an AI
+agent. No part of the argument has been checked line by line by a human referee. Independently of how it was
+produced, the correctness of Theorem~\ref{thm:main}, in the form stated in Section~\ref{sec:lean}, is
+certified by the Lean kernel. Proposition~\ref{prop:small} uses exhaustive search. The author takes
+responsibility for the content.
+
+\section{Sending cups out of a subtree}\label{sec:exports}
+Only the endpoints of a jump matter. Thus a distance-preserving copy of a play is legal with arbitrary
+contents outside its endpoints. An empty vertex stays empty, so the ultimate target never moves. We can
+give it extra cups initially, and we can concatenate plays on sets meeting only at such a target. We can
+also defer all jumps onto it until the end. Indeed their sources are never used after they jump, and the
+target stays occupied.
+
+\begin{definition}
+Write $A(h,t)$ for solvability at depth $t$ in $T_h$. For $m\ge0$ and $0\le\ell<c$, an \emph{export}
+$Z(m,\ell,c)$ sends all cups of a copy of $T_m$ rooted at $g$ and of the first $\ell$ vertices above $g$
+to an occupied sink $c$ edges above $g$. Each of these starting vertices has one cup. Call the $\ell$
+vertices the \emph{tail}. The other intermediate vertices start empty. Write $\Zp$ if every jump to the
+sink starts in the tree itself. Put $X(m,c)=Z(m,1,c)$ for $c\ge2$.
+\end{definition}
+
+The \emph{weight} of a stack is its size plus its height in the tree. For an export put $w=m+c$. A stack
+in the tree can jump to the sink exactly when its weight is $w$. Write $B(w,K,s)$ for a play confined
+to the bottom $K+1$ layers of $T_s$ ($s\ge K$), starting with one cup per vertex there and leaving all
+surviving stacks of weight $w$. We call this a \emph{band}. Confinement refers only to endpoints.
+
+\begin{lemma}\label{lem:rules}
+The following operations preserve solvability.
+\begin{enumerate}
+\item For $m\ge1$, $Z(m-1,\ell+1,c+1)$ and $Z(m-1,0,c+1)$ imply $Z(m,\ell,c)$.
+\item Given $B(m+c,d-1,s)$ with $d\le m$ and $s\le m$, $Z(m-d,\ell,c)$ implies $Z(m,\ell,c)$.
+Both rules also hold throughout with $\Zp$.
+\item Given $B(h,d-1,s)$ with $d,s\le h$, $A(h-d,0)$ implies $A(h,0)$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+For the first rule use the two child trees. Give the root and old tail to the first child. The second
+play ignores those vertices. Both exports have weight $m+c$. For the second rule, repeat the band in
+the $2^{m-s}$ disjoint subtrees of height $s$. Send every remaining band stack to the sink. The untouched
+upper tree and tail form the smaller export. In both rules, any required restriction on the sources of
+final jumps is preserved. The last rule uses the same removal, or \emph{shaving}, with the root as sink,
+as in the root strategies of~\cite{V}.
+\end{proof}
+
+For $m=h-1$ and $c=t+1$, $1\le t\le h$, let $G(m,c)$ mean that some
+$1\le\ell\le\min(6,c-1)$ satisfies
+\begin{equation}\label{eq:run}
+ Z(m,\ell,c)\qquad\text{and}\qquad Z(m-d,0,c-d)\quad(1\le d<\ell).
+\end{equation}
+The choice $\ell=1$ requires only $X(m,c)$.
+
+\begin{lemma}[Descent]\label{lem:descent}
+Given a witness $\ell$ for $G(h-1,t+1)$, $A(h-\ell,t-\ell)$ implies $A(h,t)$.
+\end{lemma}
+\begin{proof}
+Write $p_0,\ldots,p_t$ for the root-to-target path. For $d<t$, let $g_d$ be the child of $p_d$ off
+the path. Solve the subtree rooted at $p_\ell$. The subtree rooted at $g_d$ has height $m-d$ and its root
+is $c-d$ edges from $p_t$. Export these subtrees for $1\le d<\ell$ without tails. Finally export the
+subtree at $g_0$ together with $p_0,\ldots,p_{\ell-1}$ as its tail. This partitions the starting vertices
+apart from the common sink. The tail lies on the actual path to the sink, so ordinary $Z$ suffices.
+\end{proof}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1.42cm,y=0.72cm,thick]
+\draw (0,0)--(1,-1)--(2,-2);
+\foreach \i in {0,1}{
+ \draw (\i,-\i)--++(-.65,-1);
+ \draw[fill=gray!12] (\i-.65,-\i-1)--++(-.57,-1.6)--++(1.14,0)--cycle;
+ \node[above left] at (\i-.65,-\i-1){$g_{\i}$};
+ \fill (\i,-\i) circle (2pt) node[above right]{$p_{\i}$};
+}
+\draw[fill=gray!12] (2,-2)--(1.17,-4.05)--(4.08,-4.05)--cycle;
+\draw[densely dotted] (2,-2)--(3.12,-3.64);
+\fill (2,-2) circle (2pt) node[above right]{$p_2$};
+\fill (3.12,-3.64) circle (2pt) node[right]{$p_t$};
+\node at (-.65,-2.15){$Z$};
+\node at (.35,-3.15){$Z$};
+\node at (2.24,-3.55){$A$};
+\end{tikzpicture}
+\caption{Descent with $\ell=2$. Solve the right subtree, export the middle one without a tail,
+then export the left one with $p_0,p_1$. All three plays end at $p_t$.}
+\label{fig:descent}
+\end{figure}
+
+\section{The uniform construction}\label{sec:large}
+In a tree of height $L$, vertices at heights $i,j$ in opposite halves are at distance $2L-i-j$, since
+their path passes through the root. Thus a stack of weight $2L-j$ can jump to \emph{any} occupied
+vertex of height $j$ in the opposite half. We call such a moving stack a packet and its destination a
+receiver.
+
+\begin{lemma}[Exact packing]\label{lem:pack}
+Let positive integer packets of sizes at most $P$ have total mass equal to the sum of $n$ integer demands.
+If each demand exceeds $2P^2$ and at least $nP$ packets of each of two consecutive sizes $u,u+1$ are
+available, there is a partition meeting every demand exactly.
+\end{lemma}
+\begin{proof}
+Reserve $P$ packets of each of the two sizes per demand. Subtracting their mass leaves positive demands.
+Line up the other packets in any order. At each partial sum of the reduced demands cut after the longest
+prefix of packets of at most that mass. The shortfall at each cut is in $[0,P-1]$ and is zero at both
+ends. Each individual allocation therefore differs from its demand by less than $P$. Pair units of
+excess with units of deficit. For each pair swap a reserved $u+1$ in the excess bin for a reserved $u$
+in the deficient bin. Each bin has enough distinct reserved packets.
+\end{proof}
+
+\begin{theorem}\label{thm:large}
+Put $W=2^{16}$. For $w\ge W$ define
+\[
+ L=L(w)=\begin{cases}
+ 45 & w<2^{20},\\
+ 100 & 2^{20}\le w<2^{46},\\
+ \max\{W/2+2,4\cl{\log_2 w}\} & w\ge2^{46}.
+ \end{cases}
+\]
+Then $L\le w/4$. There is a band $B(w,3,L)$ whose stacks lie at heights $0,1$ with at least a tenth at
+each height. Moreover $\Zp(m,\ell,c)$ holds whenever $m+c=w$, $m\ge L$ and $0\le\ell<c$.
+\end{theorem}
+
+\begin{proof}
+We prove both assertions by strong induction on $w$. At fixed weight the splitting rule of
+Lemma~\ref{lem:rules} reduces the export assertion to height exactly $L$, with every admissible tail.
+Put $J=2^L$, $P=2L$ and $T=15J/16$. Each half has $T$ cups in its bottom four layers. Put $H=T$
+for the band and $H=J$ for the export. We use three finite inputs (F1)--(F3) verified in
+Section~\ref{sec:finite}.
+
+\smallskip\noindent\emph{Resources.}
+For $j=0,1$ we need a band $B(P-j,3,s)$ at a common level $s\le L-1$, with a fraction at least $f$
+of its stacks at each of two consecutive heights. These heights may depend on $j$.
+At $L=45$ use weights 90 and 89 at level 12 with heights 1 and 2 and $f=1/4$.
+At $L=100$ use weights 200 and 199 at levels 14 and 13 with heights 1 and 2 and $f=1/10$,
+repeating the latter band twice at level 14 (F1). In the last range $W\le P-j<w$ by the bound on
+$P$ below. Use the inductive bands with $f=1/10$, repeating to the larger level $s\le L/2$.
+
+The bottom four layers in one subtree of height $s$ form a group of mass $Q=15\cdot2^{s-3}$.
+We claim
+\begin{equation}\label{eq:bounds}
+ w\ge 8P^2,\qquad H\ge30w^2,\qquad H/w\ge4000Q,
+\end{equation}
+with $w\ge25P^2$ except at $L=45$. In the first range use $Q=7680$, $H\ge15\cdot2^{41}$ and
+$W\le w<2^{20}$. In fact $15\cdot2^{41}=30(2^{20})^2$. In the second use $Q=30720$,
+$H\ge15\cdot2^{96}$ and $2^{20}\le w<2^{46}$. In the last range
+$25(2(W/2+2))^2\le2^{46}$. For $n=\cl{\log_2 w}\ge46$ we have
+$25(8n)^2\le2^{n-1}$, first by substitution and then by $(n+1)^2\le2n^2$. This proves the
+bound on $P$ independently of $s$, and gives $L\le w/4$ in all cases. Now $J\ge w^4$ in the last
+range, $H\ge15J/16$ and $Q\le32\sqrt J$. The remaining inequalities follow from
+$\sqrt J/w\ge w\ge W$.
+
+We will also need $\Zp(L-5,t,L+1)$ for $0\le t\le L$. At $L=45,100$ this is (F2). Otherwise
+$v=2L-4\in[W,w)$ and $L-5\ge v/4\ge L(v)$, so induction applies. Finally four plays on $T_3$
+give the following lists of (size, height) pairs (F3).
+\begin{equation}\label{eq:blocks}
+ [(15,0)],\quad [(15,1)],\quad [(6,0),(9,1)],\quad [(7,0),(8,1)].
+\end{equation}
+
+\smallskip\noindent\emph{Cups above the bottom four layers.}
+For a band there are none. For $\Zp(L,\ell,w-L)$ each half contains an upper tree of height $L-5$
+with $H/16-1$ cups. Send its cups to leaves in the other half, counting the root $g$ and tail with
+the left half. We specify the receivers later.
+
+If $\ell<L$, use the auxiliary export $\Zp(L-5,\ell+1,L+1)$ on the upper left tree, mapping its
+tail upwards onto $g$ and the given tail. Distances among these vertices and the upper tree are preserved.
+The auxiliary sink can be replaced separately for each final jump by any right leaf. Indeed the upper
+left root is $L+1$ edges from every right leaf, and every final source lies within the upper left
+tree. A source on the tail would invalidate this reasoning, which is why we imposed the plus condition.
+Use tail length zero in the other direction. All these packets have size at most $P$, since sources in
+the upper trees are at depth at most $L-4$ from $g$.
+
+If $\ell\ge L$, use tail length zero in both directions. Number the $N=\ell+1$ vertices from $g$
+upwards by $0,\ldots,N-1$. Index $i$ is at distance $L+i$ from any right leaf. A path of $r$ unit
+stacks can be gathered at either endpoint by gathering the other $r-1$ at the far end inductively
+and jumping $r-1$. To gather at an interior vertex, apply this to the two subpaths including that vertex,
+which only receives.
+
+For $N\le3L$ gather at $N-L$ and jump to a right leaf. Otherwise put $a=\fl{(N-L)/2}$. Gather
+$[0,a-1]$ at $a-L$ and $[a,N-1]$ at $N-a-L$. Both indices lie in their intervals since $a\ge L$
+and $N-a\ge L+a$. Jump the two packets to distinct right leaves. Each of these separate path
+packets has size at most $w/2+1$, since $3L\le w/2$ by~\eqref{eq:bounds} and in the split case
+$N-a=\cl{(N+L)/2}$ with $N\le w-L$.
+
+Defer jumps onto the leaves. Denote the incoming upper mass on a side by $U$ and define $\delta$
+by $T+U=H+\delta$. For the band $U=\delta=0$. For the export we have
+\[
+ (U_{\rm left},U_{\rm right})=(H/16-1,H/16+\ell),\qquad
+ (\delta_{\rm left},\delta_{\rm right})=(-1,\ell).
+\]
+
+\smallskip\noindent\emph{Choosing the receivers.}
+We will exchange equal masses of bottom cups in the two directions. On each side use $k$ receivers,
+where $k$ is a nearest integer to $H/(w-1/2)$. On that side take $n_j$ receivers at height $j$, with
+\[
+ n_1=kw-H-\delta,\qquad n_0=k-n_1,\qquad n_0w+n_1(w-1)=H+\delta.
+\]
+Then
+\begin{equation}\label{eq:round}
+ 0.99H/w\le k\le1.01H/w,\qquad 0.44H/w\le n_j\le0.56H/w.
+\end{equation}
+Indeed $kw/H$ differs from $2w/(2w-1)$ by at most $w/(2H)\le1/(60w)$, and
+$|n_1-k/2|\le(w-1/2)/2+|\delta|\le3w/2\le H/(20w)$. This proves both bounds.
+
+Reserve $q$ blocks $T_3$ on each side in whole groups, taking $q$ the least multiple of $Q/15$
+at least $3k/4$. Since $k\ge3900Q$, we have $3k/4\le q\le3k/4+Q/15\le0.76k$ and $15q<T$.
+Put $b=k-q$. Use $b$ blocks with two receivers, one of each height, and $n_j-b$ with one receiver
+at height $j$. These counts are nonnegative by~\eqref{eq:round} and sum to $q$. Let $R_j$ be the
+total load at height $j$ after these block plays. We have $R_0+R_1=15q$. Switching between the two
+splits in~\eqref{eq:blocks} changes $R_1$ by one, so its possible values fill an integer interval
+of length $b\ge Q$. Choose the splits on each side so that
+\[
+ D_1=n_1(w-1)-R_1\quad\text{is divisible by }Q.
+\]
+Then $D_0=n_0w-R_0-U$ is also divisible by $Q$, since $D_0+D_1=T-15q$.
+Both are large. Using $R_j\le15k$ and $U\le H/16+w$ we get
+\[
+ D_j/H\ge0.44(1-1/w)-15\cdot1.01/w-1/16-1/(30w)\ge0.37.
+\]
+Assign $D_j/Q$ of the opposite side's unreserved groups to this class. This uses every such group once.
+
+\smallskip\noindent\emph{Filling the receivers.}
+Play the band of weight $P-j$ on each assigned group. Every resulting packet at height $i$ has size
+$P-j-i$, exactly its distance to every receiver in its class. There are at least $D_j/P$ packets,
+hence at least $fD_j/P$ of each of two consecutive sizes. This is at least $n_jP$ by
+\eqref{eq:bounds} and~\eqref{eq:round}, since $0.37\cdot8/4$ and $0.37\cdot25/10$ both exceed $0.56$.
+
+Assign any separate path packets to distinct right leaf receivers, of which there are more than two.
+Deduct each receiver's initial load and any such packet from its final size $w-j$. The remaining
+demand is at least $w-1-15-(w/2+1)>2P^2$. On each side and at each height the remaining packets
+from the assigned groups, together with the ordinary upper packets for height zero, have exactly
+the remaining mass required. Lemma~\ref{lem:pack} therefore gives all four assignments. Only receivers
+are reused, and they stay occupied. For the band, the fraction at either height is at least $0.44/1.01$.
+For the export, every stack can now jump to the true sink from within the tree. This proves both
+assertions.
+\end{proof}
+
+\section{Finite certificates}\label{sec:finite}
+We give the finite premises and the rules for checking them. The data are in \tw{code}, with the
+all-target checker in \tw{grind3}. All counts and operations on counts are integral. We use the following
+six computational facts.
+\begin{enumerate}
+\item[(F1)] The four bands of weights $89,90,199,200$ have the levels and fractions specified
+in Theorem~\ref{thm:large}'s proof.
+\item[(F2)] For $L=45,100$, $\Zp(L-5,t,L+1)$ holds for $0\le t\le L$.
+\item[(F3)] All four plays in~\eqref{eq:blocks} exist.
+\item[(F4)] $A(h,t)$ holds for $4\le h\le100$, $0\le t\le\min(h,54)$. Also $G(m,c)$ holds for
+$95\le m\le104$, $2\le c\le55$.
+\item[(F5)] For every $100\le v<W$ there is a $B(v,3,s)$ with $s\le100$.
+\item[(F6)] For $56\le c\le32768$ put $M=260$ if $267\le c<3000$ and $M=130$ otherwise.
+Then $X(m,c)$ holds for $c-2\le m\le M$ and also for all four $M-3\le m\le M$,
+even when the first interval is empty.
+\end{enumerate}
+
+\subsection{Plays and populations}
+Number the root 1 and the children of $v$ by $2v,2v+1$. Distance is computed by moving the larger
+index to its parent until the indices agree, counting steps. This first eliminates any difference of
+depth and then ascends to the common ancestor. For a tail above a subtree root use indices $0,-1,\ldots$
+at depths $-1,-2,\ldots$, with distances given by depth differences whenever a tail vertex is involved.
+A direct certificate lists ordered pairs of endpoints. Replay checks membership, both occupancies,
+the distance and the final position.
+
+A population lists the multiplicities of (size, height) pairs. In \tw{bank} the parameters are
+$(w,m,\ell)$, with codes $-1,-2$ replacing $\ell$ for bands of widths four and seven. The files in
+\tw{wide} are four-layer bands with a specified stack count. The following rules in \tw{verify.py}
+produce the populations without needing the positions of individual stacks.
+\begin{enumerate}
+\item Start with a replay at height seven, using just the band or the whole tree and tail. The sink
+is omitted. Check that survivors lie at heights zero through three.
+\item Place two already constructed populations of equal tree height in the child trees of a parent
+of height $r$. For bands require equal widths. For whole trees the left tail includes the parent,
+and the right tail is empty. These inputs cover exactly the desired set. For a receiver of size $a$
+at height $j$ on one side reserve movers of heights $i$ and sizes $2r-i-j$ on the other side, as
+listed. Remove the receiver and movers from their inventories before returning any outputs. Send the
+movers to the receiver, which stays at height $j$ and gains their total size. Retain unused stacks.
+The distance formula proves legality, and reservation prevents double use.
+\item A whole tree of height $r$ without tail may acquire a tail of length $t\ge r-j+1$. Gather it
+at the vertex $t-r+j$ edges above the root, which lies in the tail. Jump the resulting $t$ cups
+onto a designated receiver at height $j$, using the path argument of Section~\ref{sec:large}.
+\end{enumerate}
+Induction on the instructions proves realizability. The checker tracks the height, code and total
+mass and requires weight $w$ at completion. For whole trees all survivors are in the tree and can
+jump directly to the sink, proving $\Zp$.
+
+The inherited bands in \tw{allv2/check.py} use a symmetric version of the second rule. At level $r_0$
+replay the stated blocks $T_K$ with multiplicities adding to $2^{r_0-K}$. At each higher level $r$
+take two copies. A row with multiplicity $u$ after scaling, receiver $(a,j)$ and $k$ movers of
+height $i$ per receiver uses $u$ receivers and $ku$ stacks $(2r-i-j,i)$ in \emph{each} copy.
+Match across the two copies in both directions. Check all withdrawals jointly, then add $u$ stacks
+$(a+k(2r-i-j),j)$ per copy. Doubling the resulting inventory gives the parent population.
+Levels above the last operation only repeat the band. This proves the inherited rule, including
+the case of no operations.
+
+For (F1), \tw{Stock.primers} checks the height counts in the level-12 files of \tw{wide} with
+label 35 and counts 88 and 87 for weights 89 and 90, and the \tw{bank} bands at levels 13 and 14
+for 199 and 200. For (F2), for each $L,t$ process heights $0$ through $L-5$ in order at distance
+$L+1$. Accept a whole-tree \tw{bank} entry or remove four or seven layers using a fitting \tw{bank}
+band of the required weight and a previously accepted shorter export. Lemma~\ref{lem:rules}
+preserves the plus condition. This covers $46+101=147$ cases. For (F3), \tw{verify\_blocks}
+replays \tw{blocks.json} on vertices 1 through 15.
+
+\subsection{Larger records}
+The three files in Table~\ref{tab:rows} implement the two-sided construction of
+Section~\ref{sec:large} at smaller levels. We explain the exact checks replacing the estimates there.
+Write $T=15\cdot2^{L-4}$ and measure heights from the leaves of $T_L$.
+\begin{table}[ht]
+\centering
+\caption{Records checked by \tw{Stock.all\_rows}. A side receives $H+\delta-T$ upper cups.}
+\label{tab:rows}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+File & Goal & $H$ & $\delta$ & Records\\
+\midrule
+\tw{bands.gz} & $B(w,3,L)$ & $T$ & $0$ & $65\,093$\\
+\tw{xs.gz} & $X(L,c)$, $w=L+c$ & $2^L$ & $-1,+1$ & $121\,607$\\
+\tw{sevens.gz} & $B(w,6,L)$ & $127\cdot2^{L-7}$ & $0$ & $3\,461$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The four-layer case needs no upper cups. For $X$ use $\Zp(L-5,1+\delta,L+1)$ from the opposite
+half, as in the short-tail case. The routine \tw{upper\_Z} takes a direct \tw{bank} entry if available,
+otherwise tries shaving four then seven layers at levels $7$ through $\min(12,\text{current height})$,
+recursing on the shorter tree. A band at level $s$ used at height $r$ contributes its packet counts
+multiplied by $2^{r-s}$. For seven layers the extra three are the bottom three of the upper tree of
+height $L-5$. Use an inherited $B(2L-4,2,s)$ with $s\le L-5$. A stack at local height $i$ has
+global height $i+4$ and size $2L-4-i$, its distance to every opposite leaf.
+
+A record specifies group level $7\le s<L$, receiver count $k$ and block count $q$ common to the sides.
+With $Q=15\cdot2^{s-3}$ check $q$ is a multiple of $Q/15$, $0<15q<T$ and $q\le k\le2q$.
+Put $b=k-q$, $n=kw-H-\delta$ and check $b\le n\le k-b$. Use $n-b$ single receivers at height one,
+$k-n-b$ at zero and $b$ paired blocks. In $x$ of the pairs use $(6,9)$ and in the rest $(7,8)$,
+in height order. The checker chooses $0\le x\le b$ congruent to
+$n(w-1)-15(n-b)-8b$ modulo $Q$, ensuring divisibility of the remaining demand at height one.
+
+Subtract the initial loads from the desired sizes $w-j$. Distribute upper packets to leaves in descending
+size order, in full rounds and then to distinct leaves of largest remaining demand. Check that the final
+demands are positive, with sums $g_jQ$ at height $j$ and $(g_0+g_1)Q=T-15q$.
+For each $j$ take $g_j$ opposite groups of weight $p=2L-j$, using certified \tw{wide} populations
+(label 20) with $k'$ packets in $g_j-r$ groups and $k'+1$ in $r$ groups, as specified by the record.
+We now know the exact supply $S_i$ of sizes $p-i$, $0\le i\le3$, each able to reach every receiver
+of this class.
+
+\subsection{The allocation check}
+For clarity we give both the packing rule and the simpler test of its output. For a receiver of remaining
+demand $d$, the record's integer bias $z$ gives a candidate packet count
+\[
+ n'=\fl{\frac{6d+3p-9+\fl{zd/p}}{6p-9}}.
+\]
+Clamp it to $[\cl{d/p},\fl{d/(p-3)}]$, calling the result $N$. The required sum of packet heights is
+$e=pN-d$. Check $N\ge1$, $0\le e\le3N$, and that the sums of $N,e$ over receivers equal
+$\sum S_i,\sum iS_i$. Prescribe one packet of height 1 or 2 if $e$ is respectively 1 or 2 modulo 3.
+Write $x,y$ for the two indicators. Check that
+\[
+ a=e-x-2y,\qquad b'=3N-e-2x-y
+\]
+are nonnegative multiples of three. Put $s'=\min(a,b')/3$. Each additional pair of heights $(1,2)$
+lowers both by three. Three additional ones or three additional twos lower one by three and the other by
+six, costing at most two units of $s'$.
+
+Let $A,B$ be the remaining supplies of heights 1 and 2 after all initial prescriptions. Check that both
+are nonnegative, $t=|A-B|/3$ is integral, and
+\[
+ \sum\fl{s'/2}\ge t,\qquad \sum s'\ge 2t+\min(A,B).
+\]
+Place $t$ triples of the more abundant height within the individual capacities $\fl{s'/2}$, then
+$\min(A,B)$ pairs in the remaining capacity. In each bin use the updated $a/3$ threes and $b'/3$
+zeros. These fill exactly the remaining height sum and packet count. Globally those two totals determine
+the numbers of threes and zeros, so the supply is exhausted.
+
+Independently, \tw{packing.verify} checks the resulting rows of positive multiplicity and nonnegative
+integer counts $a_0,\ldots,a_3$ for
+$\sum_{i=0}^3(p-i)a_i=d$. It matches the full multiset of demands and each of the four supply totals,
+including multiplicities. These equalities alone certify the assignments. Hence the jumps produce the
+required band or, after sending the final stacks to the sink, the export.
+
+\subsection{Closing the finite tables}
+The routine \tw{Stock.closure} uses inherited ordinary bands, the verified \tw{bank} entries and
+Table~\ref{tab:rows}. The inherited loader also checks mixed states, but their band entries are
+discarded here. None of the preceding checks uses (F4)--(F6) or Theorem~\ref{thm:large}.
+
+For (F4) process $m=0,\ldots,128$, $1\le c\le68$, $0\le\ell\le\min(6,c-1)$.
+Enter $Z$ by direct plays, shaving with widths $2,3,4,7$, or splitting, always requiring both
+premises of the chosen rule when there are two. Smaller heights have already been processed.
+Check~\eqref{eq:run} in this table. For roots start with $T_0$ and direct plays, adding only
+shavings leaving a solved root. Enter the other targets through height 100 in increasing height by
+direct plays or Lemma~\ref{lem:descent}. Testing the stated intervals gives (F4).
+For (F5) test the minimum recorded level at each indicated weight for width four.
+For (F6) start each distance $c$ with the heights from whole-tree \tw{bank} entries of tail length
+one and the $X$ records. In order $m=7,\ldots,M$, add $m$ if $m-d$ is present and a band
+$B(m+c,d-1,s)$ with $s\le m$ is available for $d=4$ or 7. Check both intervals in (F6).
+These insertions are all instances of Lemma~\ref{lem:rules}. The computations in
+Section~\ref{sec:comp} give zero missing weights and zero incomplete columns.
+
+\section{Proof of the main theorem}\label{sec:finish}
+\begin{lemma}
+If $56\le c\le32768$, $m\ge c-2$ and $m+c<W$, then $X(m,c)$ holds.
+\end{lemma}
+\begin{proof}
+Use (F6) through $M$. Above $M$ the band of weight $m+c$ from (F5) fits since $m>M\ge130$.
+Shaving reduces to $m-4$. Induct upwards starting with the last four heights of (F6), even if
+$c-2>M$.
+\end{proof}
+
+\begin{lemma}
+For $2\le c\le55$ and $m\ge100$, $G(m,c)$ holds.
+\end{lemma}
+\begin{proof}
+For $m+c\ge W$ apply Theorem~\ref{thm:large} with $\ell=1$, since $3m\ge c$ implies
+$m\ge(m+c)/4$. Otherwise use (F4) at $100\le m\le104$. For $m\ge105$ use the same witness
+as at $m-4$ and add four layers to every export in~\eqref{eq:run}, including the first ($d=0$).
+Indeed $d\le5$, $c\ge d+2$, so $m-d\ge100$ and $100\le m+c-2d<W$. Thus the band supplied
+by (F5) fits in each case.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Induct strongly on $h\ge4$. For $t\le54$ and $h\le100$ use (F4).
+For $h>100$ and $t=0$ use a four-layer band of weight $h$ from (F5) if $h<W$, or from
+Theorem~\ref{thm:large} otherwise. Shave and apply induction at height $h-4$.
+For $h>100$ and $1\le t\le54$ the preceding lemma and descent apply, with $h-\ell\ge95$.
+
+Finally let $t\ge55$, $c=t+1$ and $m=h-1$. Then $c\ge56$ and $m\ge c-2$.
+If $m+c\ge W$ then $3m\ge c$ and Theorem~\ref{thm:large} gives $X(m,c)$.
+Otherwise $2c-2\le m+c<W$, whence $c\le32768$, and the first lemma of this section gives
+$X(m,c)$. In both cases descend one level, using induction at height $h-1\ge54$.
+This includes $t=h$.
+\end{proof}
+
+\section{Computations and verification}\label{sec:comp}
+\subsection{Reproducing the computations}
+The repository~\cite{OMP} contains the inputs and programs. With Python~3 and assertions enabled,
+run \tw{python3 checker.py small} in \tw{code} for Proposition~\ref{prop:small}.
+In \tw{code/grind3}, \tw{python3 check.py} checks (F1)--(F6), the rational estimates in
+Section~\ref{sec:large} at the stated endpoints and the small examples below. It reads 1,676
+\tw{bank} and 701 \tw{wide} certificates and checks the 190,161 records of Table~\ref{tab:rows}.
+The option \tw{-{}-expand} also replays all 2,377 recursive certificates on actual vertices and one
+level-21 instance of each large record type. The level-21 export sends the tree and one tail vertex
+to a sink at distance 271 in $4\,194\,304$ moves. These checks use only the standard library.
+
+\begin{example}
+To reach a leaf of $T_{15}$, solve the leaf in the target half and use $X(14,16)$ for the other half
+and the root. Shave four layers at weight 30 and four at weight 26. The remaining $X(6,16)$ is the
+128-move list in \tw{z6\_1\_16.json}. The two saved leaf solutions for $T_{15}$ and $T_{16}$ have
+$65\,534$ and $131\,070$ moves, respectively. Each move reduces the number of occupied vertices by one,
+so every solution on $T_h$ has $2^{h+1}-2$ moves.
+\end{example}
+
+The separate \tw{moves.py} generates and replays all 221 depth representatives for $4\le h\le20$,
+a total of $83\,885\,542$ moves. The mutation tests in \tw{mutate.py} rejected $11\,991$ corruptions.
+Two automated audits identified weaknesses concerning fractional inputs to the inherited band checker
+and the allocation verifier. Both checks now enforce integrality on the relevant counts. These tests
+supplement the proof. The written argument depends on the finite checkers, the supplied data and the
+composition rules above.
+
+\subsection{Lean formalisation and faithfulness}\label{sec:lean}
+The Lean~4 development~\cite{Lean4,mathlib} gives two statements in \tw{All.lean}, in namespace
+\tw{Cup}. Here are their types.
+\begin{Verbatim}[fontsize=\small]
+theorem allTargets (h : ℕ) (s : V) (hh : 4 ≤ h) (hs : s.length ≤ h) :
+    Solvable h s
+
+theorem stackable (h : ℕ) (hh : 4 ≤ h) : Game.Stackable (treeGraph h)
+\end{Verbatim}
+A vertex is a Boolean word of length at most $h$. Edges append or delete one bit. The common-prefix
+distance on words agrees with graph distance by \tw{treeGraph\_dist}, and \tw{card\_TV} gives
+$2^{h+1}-1$ vertices. The word game starts with one cup on each valid word and zero elsewhere.
+In \tw{GraphGame.lean}, \tw{Game.Jump} requires distinct occupied vertices and graph distance equal to
+the entire source load. It sets that load to zero, adds it to the destination and leaves all other
+loads unchanged. The reflexive transitive closure gives finite plays. \tw{Game.Stackable} requires
+a play for each target from one cup per vertex to the vertex count there and zero elsewhere.
+\tw{Solvable.graph} restricts word plays to the graph and transfers the terminal configuration.
+
+The formal proof uses the same descent and exchange of packets. It supplies roots by \tw{Cup.theoremA}
+and proves \tw{Cup.bounded} for depths through 100 at every admissible height. In particular it
+uses four consecutive exports and bands at levels $s$ with $4s\le w+16$ for $w\ge76$. For larger
+depths \tw{Cup.allExports} gives $Z(m,1,c)$ whenever $102\le c\le m+2$. It combines the ranges
+$102$--$724$ and $725$--$2700$ with a uniform result for $5400\le m+c\le4m$, which suffices for
+$c\ge2701$ in this region. The formal construction takes $\fl{\sqrt w/10}$ from $2^{46}$
+onwards and uses additional levels 31 and 37 below $W$. Thus the two proofs agree on
+Theorem~\ref{thm:main} while using different numerical bounds and witnesses.
+
+The Lean files contain the witnesses. Concrete plays and allocations are checked by kernel reduction
+with \tw{decide +kernel}. Their soundness and the infinite inductions are proved in Lean. Python
+generates proof terms and is unnecessary to check the supplied Lean sources. Clean builds of the
+development were reported on two machines with Lean 4.33.1. Both main theorems depend only on
+\tw{propext}, \tw{Classical.choice} and \tw{Quot.sound}. These conclusions concern the formal statements
+above. The exhaustive small-height classification is a separate computation.
+
+\section*{Acknowledgements}
+The author thanks Veselovac for posing the problem, Fay, Hurlbert and Tennant for their formulation,
+and Chihiro-g and FlareZ123/sniper for the prior results described in Section~1.
+
+\section*{AI use statement}
+The proof and its Lean formalisation were produced with AI agents (Anthropic's Claude models and OpenAI's GPT models, the latter via Codex)
+under the author's direction. Details are in Section~\ref{sec:ai}. No human mathematician has checked the
+argument line by line. The author takes responsibility for the content of this paper. The correctness of
+Theorem~\ref{thm:main}, as formalised in Section~\ref{sec:lean}, is certified by the Lean kernel.
+
+\section*{Code availability}
+The Lean development (directory \tw{lean}), programs, certificates and outputs (directory \tw{code})
+are available at \url{https://github.com/12fn/cup-stacking-binary-trees}~\cite{OMP}.
+
+{\footnotesize
+\begin{thebibliography}{9}
+
+\bibitem{V}
+A.~Veselovac, \href{https://www.mathos.unios.hr/~mdjumic/uploads/diplomski/VES12.pdf\#page=27}{\emph{Frog jumping problem on simple graphs}},
+final thesis, Osijek, 2022, Section~5, Conjecture~5.1.
+
+\bibitem{FHT}
+Fay, Hurlbert and Tennant, \emph{Cup stacking in graphs}, Discrete Math. \textbf{347} (2024), 114097,
+\href{https://arxiv.org/abs/2310.06192v2}{arXiv:2310.06192v2}, Conjecture~30.
+
+\bibitem{C}
+Chihiro-g, \href{https://lefttosolve.com/c/mo-370694/Chihiro-g}{solution of the root case},
+\href{https://lefttosolve.com/p/mo-370694}{Left to Solve, MO 370694}, 28 November 2026.
+\href{https://github.com/lefttosolve2/open-math-agents/blob/c04e93bec0f209f746973340cd0f35a7c53da64f/proofs/mo-370694.lean\#L2628-L2648}{Lean proof}.
+
+\bibitem{S}
+FlareZ123/sniper, \href{https://github.com/FlareZ123/sniper/tree/529da0e777df702c566ee2ff344373ab4b16b094/problems/frog-full-binary-all-target}{\emph{frog-full-binary-all-target}}, 12 December 2026.
+\href{https://github.com/FlareZ123/sniper/blob/529da0e777df702c566ee2ff344373ab4b16b094/problems/frog-full-binary-all-target/sims/Stacking.lean\#L171-L281}{Eleven Lean witnesses}
+and \href{https://github.com/FlareZ123/sniper/blob/529da0e777df702c566ee2ff344373ab4b16b094/problems/frog-full-binary-all-target/im-results/external-strip-agent56.md}{six-level reduction}.
+
+\bibitem{Lean4}
+L.~de~Moura and S.~Ullrich, \href{https://lean-lang.org/}{\emph{The Lean 4 theorem prover and programming language}},
+Automated Deduction -- CADE 28, Lecture Notes in Comput. Sci. \textbf{12699}, Springer, 2021, pp.~625--635.
+
+\bibitem{mathlib}
+The mathlib Community, \href{https://leanprover-community.github.io/}{\emph{The Lean mathematical library}},
+Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020),
+ACM, 2020, pp.~367--381.
+
+\bibitem{OMP}
+F.~Norris, \emph{cup-stacking-binary-trees}, Lean development, programs and outputs for this paper,
+\url{https://github.com/12fn/cup-stacking-binary-trees}, 2026.
+\end{thebibliography}}
+\end{document}

@@ -1,0 +1,4 @@
+T_0: solvable target depths = [0] (exhaustive, 1 reachable configurations)
+T_1: solvable target depths = [0, 1] (exhaustive, 8 reachable configurations)
+T_2: solvable target depths = [1] (exhaustive, 401 reachable configurations)
+T_3: solvable target depths = [0, 2, 3] (exhaustive, 3186714 reachable configurations)

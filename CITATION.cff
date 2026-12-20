@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below, and cite Veselovac for the conjecture and Fay, Hurlbert and Tennant for its cup-stacking formulation."
+title: "Cup stacking on complete binary trees"
+type: software
+authors:
+  - family-names: Norris
+    given-names: Finnegan
+    affiliation: Independent researcher
+date-released: 2026-12-19
+year: 2026
+url: "https://github.com/12fn/cup-stacking-binary-trees"
+repository-code: "https://github.com/12fn/cup-stacking-binary-trees"
+license: Apache-2.0
+keywords:
+  - cup stacking
+  - frog jumping
+  - complete binary trees
+  - formal verification
+  - Lean 4
+references:
+  - type: thesis
+    authors:
+      - family-names: Veselovac
+        given-names: A.
+    title: "Frog jumping problem on simple graphs"
+    year: 2022
+    url: "https://www.mathos.unios.hr/~mdjumic/uploads/diplomski/VES12.pdf#page=27"
+    notes: "Conjecture 5.1"
+  - type: article
+    authors:
+      - family-names: Fay
+      - family-names: Hurlbert
+      - family-names: Tennant
+    title: "Cup stacking in graphs"
+    journal: "Discrete Mathematics"
+    volume: 347
+    year: 2024
+    url: "https://arxiv.org/abs/2310.06192v2"
+    identifiers:
+      - type: other
+        value: "arXiv:2310.06192v2"
+    notes: "Article 114097, Conjecture 30"
